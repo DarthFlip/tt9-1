@@ -231,6 +231,8 @@ public class TraditionalT9 extends PremiumHandler {
 	@Override
 	protected void onStop() {
 		stopVoiceInput();
+		// Letter-by-letter Hebrew/Yiddish: leaving the field ends the word (#384).
+		suggestionOps.applySofitAtCursor();
 		onFinishTyping(true);
 		statusBar.setText(mInputMode);
 

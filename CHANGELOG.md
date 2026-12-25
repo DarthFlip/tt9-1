@@ -13,6 +13,13 @@ repo is `v61.0` — the 62.x builds distributed to MegaLife devices were never t
 ## [Unreleased]
 
 ### Fixed
+- Hebrew and Yiddish letter-by-letter (אבג) typing no longer turns every מ, נ, צ, פ and כ into
+  its final form (ם, ן, ץ, ף, ך) in the middle of a word. The final form is now added only
+  when the word ends: on a space, punctuation, a new line, Enter or the field's action (Send,
+  Search…), or when leaving the field. A final form followed by another letter of the same
+  word turns back into the regular letter, so "שלום" + "י" gives "שלומי". Abbreviations with
+  ' or " (פרופ', מנכ"ל) and single letters keep the regular form. Word (predictive) mode is
+  unchanged.
 - Key presses are no longer swallowed when the dictionary fails to import. A failed
   import used to clear its own 20-minute retry cooldown, so every subsequent key
   press started another doomed import and was consumed by it instead of typing a

@@ -270,6 +270,8 @@ dependencies {
 	implementation 'com.google.android.material:material:1.14.0'
 	premiumImplementation 'com.android.billingclient:billing:9.0.0'
 
+	testImplementation 'junit:junit:4.13.2'
+
 	// (Removed) com.microsoft.onnxruntime:onnxruntime-android — the neural swipe decoder was
 	// retired in favor of the SHARK² statistical classifier, which works well on armv7
 	// without the ~12 MB native runtime + ~10 MB model assets that ONNX brought along. If

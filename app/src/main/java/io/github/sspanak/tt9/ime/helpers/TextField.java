@@ -186,6 +186,25 @@ public class TextField extends InputField {
 
 
 	/**
+	 * Replaces the last [deleteCount] characters before the cursor with [newText] in one batch
+	 * edit, so the app sees a single change. Used to swap a Hebrew letter for its final or regular
+	 * form after the text following it has been committed. Call only when nothing is composing.
+	 */
+	public void replaceBeforeCursor(int deleteCount, @NonNull String newText) {
+		InputConnection connection = getConnection();
+		if (deleteCount <= 0 || connection == null || isNonText) {
+			return;
+		}
+
+		connection.beginBatchEdit();
+		connection.deleteSurroundingText(deleteCount, 0);
+		connection.commitText(newText, 1);
+		connection.endBatchEdit();
+		composingText = "";
+	}
+
+
+	/**
 	 * deletePrecedingSpace
 	 * Deletes the space before the given word. The word must be before the cursor.
 	 * No action is taken when there is no such word.
