@@ -10,9 +10,12 @@ import androidx.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.LinkedList;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import io.github.sspanak.tt9.hacks.AppHacks;
 import io.github.sspanak.tt9.hacks.InputType;
+import io.github.sspanak.tt9.ime.modes.InputMode;
+import io.github.sspanak.tt9.ime.modes.InputModeKind;
 import io.github.sspanak.tt9.languages.HebrewSofit;
 import io.github.sspanak.tt9.languages.Language;
 import io.github.sspanak.tt9.languages.LanguageKind;
@@ -38,6 +41,10 @@ public class SuggestionOps {
 	// conversion at commit time. The strip-tap accept path lands here (via acceptCurrent),
 	// which is why the TypingHandler.onText hook alone isn't sufficient.
 	@Nullable private Language language;
+	// The mode the user is typing with right now. In letter-by-letter (ABC) mode every letter is
+	// committed on its own, so the sofit conversion must wait for the word boundary instead of
+	// running on every commit (portal task #384).
+	@Nullable private Supplier<InputMode> activeInputMode;
 
 
 	public SuggestionOps(@Nullable InputMethodService ims, @Nullable SettingsStore settings, @Nullable ResizableMainView mainView, @Nullable AppHacks appHacks, @Nullable InputType inputType, @Nullable TextField textField, @Nullable StatusBar statusBar, @Nullable Consumer<String> onDelayedAccept, @Nullable Runnable onSuggestionClick, @Nullable Runnable onSuggestionLongClick) {
@@ -60,6 +67,65 @@ public class SuggestionOps {
 		this.language = newLanguage;
 		if (suggestionBar != null) {
 			suggestionBar.setRTL(LanguageKind.isRTL(newLanguage));
+		}
+	}
+
+
+	public void setInputModeSupplier(@Nullable Supplier<InputMode> activeInputMode) {
+		this.activeInputMode = activeInputMode;
+	}
+
+
+	/**
+	 * True when typing Hebrew or Yiddish letter by letter (ABC mode on the keypad).
+	 */
+	public boolean isLetterByLetterSofit() {
+		return
+			HebrewSofit.appliesTo(language)
+			&& activeInputMode != null
+			&& InputModeKind.isABC(activeInputMode.get());
+	}
+
+
+	/**
+	 * Letter-by-letter Hebrew/Yiddish: [committed] was just committed after the text already in the
+	 * field. If it ends a word, turn the letter before it into its final form; if it continues a
+	 * word, turn a final form before it back into the regular letter. See
+	 * {@link HebrewSofit#adjustBeforeCommit}.
+	 */
+	public void adjustSofitAfterCommit(@Nullable String committed) {
+		if (committed == null || committed.isEmpty() || !isLetterByLetterSofit()) {
+			return;
+		}
+
+		// a timeout or an empty field gives text that does not end with [committed] → no change
+		final String before = textField.getStringBeforeCursor(committed.length() + 10);
+		final String rewritten = HebrewSofit.rewriteAfterCommit(before, committed);
+		if (rewritten != null) {
+			textField.replaceBeforeCursor(rewritten.length(), rewritten);
+		}
+	}
+
+
+	/**
+	 * Letter-by-letter Hebrew/Yiddish: the word before the cursor is finished without a boundary
+	 * character (Enter, an editor action like Send, leaving the field). Give its last letter the
+	 * final form. Does nothing while a letter is still composing or the cursor is inside a word.
+	 */
+	public void applySofitAtCursor() {
+		if (!isLetterByLetterSofit() || !isEmpty()) {
+			return;
+		}
+
+		final String before = textField.getStringBeforeCursor(10);
+		final String after = textField.getStringAfterCursor(1);
+		if (before.equals(InputConnectionAsync.TIMEOUT_SENTINEL) || after.equals(InputConnectionAsync.TIMEOUT_SENTINEL)) {
+			return;
+		}
+
+		final char replacement = HebrewSofit.finalFormAtCursor(before, after);
+		if (replacement != 0) {
+			textField.replaceBeforeCursor(1, String.valueOf(replacement));
 		}
 	}
 
@@ -236,19 +302,25 @@ public class SuggestionOps {
 				// letter. Also applied to dictionary matches (idempotent when they're already
 				// sofit-correct). Handled here rather than in TypingHandler.onText because this
 				// commit path never goes through onText.
+				// Not in letter-by-letter (ABC) mode: there the suggestion is one letter, usually
+				// mid-word, and the final form is applied at the word boundary instead (#384).
+				final boolean letterByLetter = isLetterByLetterSofit();
 				final String current = HebrewSofit.appliesTo(language)
-					? HebrewSofit.applyFinalForm(rawCurrent)
+					? HebrewSofit.forWholeSuggestionCommit(rawCurrent, letterByLetter)
 					: rawCurrent;
 				if (textField.getComposingText().equals(current)) {
 					textField.finishComposingText();
 				} else {
 					textField.setText(current);
 				}
+				adjustSofitAfterCommit(current);
 			} else {
 				// entireSuggestion=false → commits whatever is currently in the composing region,
 				// which TypingHandler.onText has already sofit-normalized on the Hebrew space-
-				// commit path. Nothing extra needed here.
+				// commit path. In letter-by-letter mode, fix the letter before it instead.
+				final String composing = isLetterByLetterSofit() ? textField.getComposingText() : null;
 				textField.finishComposingText();
+				adjustSofitAfterCommit(composing);
 			}
 		}
 

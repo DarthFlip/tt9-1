@@ -94,6 +94,10 @@ public abstract class HotkeyHandler extends CommandHandler {
 			return true;
 		}
 
+		// Letter-by-letter Hebrew/Yiddish: Enter or the field's action (Send, Search…) ends the
+		// word, so its last letter takes the final form before the action runs (#384).
+		suggestionOps.applySofitAtCursor();
+
 		int action = appHacks.getEditorAction(settings);
 
 		boolean actionPerformed;

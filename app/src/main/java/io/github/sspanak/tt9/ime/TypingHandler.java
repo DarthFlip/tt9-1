@@ -147,6 +147,7 @@ public abstract class TypingHandler extends KeyPadHandler {
 
 	protected void createSuggestionBar() {
 		suggestionOps = new SuggestionOps(this, settings, mainView, appHacks, inputType, textField, statusBar, this::onAcceptSuggestionsDelayed, this::onOK, () -> onOK(KeyEvent.KEYCODE_UNKNOWN));
+		suggestionOps.setInputModeSupplier(() -> activeInputMode);
 	}
 
 
@@ -860,7 +861,10 @@ public abstract class TypingHandler extends KeyPadHandler {
 		// non-final letter (מ/נ/פ/צ/כ) becomes its sofit variant (ם/ן/ף/ץ/ך) at word commit.
 		// Hebrew orthography makes this unambiguous — the sofit is required at word end. Applied
 		// BEFORE acceptIncomplete() so finishComposingText() flushes the corrected composing text.
-		if (HebrewSofit.appliesTo(mLanguage)) {
+		// Not in letter-by-letter (ABC) mode: the composing text there is a single letter, and the
+		// final form is applied below, after the boundary character is committed (#384).
+		final boolean letterByLetterSofit = suggestionOps.isLetterByLetterSofit();
+		if (HebrewSofit.appliesTo(mLanguage) && !letterByLetterSofit) {
 			final String composingBefore = textField.getComposingText();
 			if (composingBefore != null && !composingBefore.isEmpty()) {
 				final String converted = HebrewSofit.applyFinalForm(composingBefore);
@@ -876,7 +880,7 @@ public abstract class TypingHandler extends KeyPadHandler {
 		// composing region, so `lastWord` (which acceptIncomplete captured before the rewrite)
 		// still has the regular form. Aligning here keeps mindReader / onAcceptSuggestion /
 		// autoCorrectSpace / Tt9WordProvider learning against the actual on-screen text.
-		if (HebrewSofit.appliesTo(mLanguage)) {
+		if (HebrewSofit.appliesTo(mLanguage) && !letterByLetterSofit) {
 			lastWord = HebrewSofit.applyFinalForm(lastWord);
 		}
 		if (lastWord.isEmpty()) {
@@ -896,6 +900,9 @@ public abstract class TypingHandler extends KeyPadHandler {
 		// "type" and accept the new word
 		mInputMode.onAcceptSuggestion(text);
 		textField.setText(text);
+		if (letterByLetterSofit) {
+			suggestionOps.adjustSofitAfterCommit(text);
+		}
 		surroundingChars[0] += text;
 		surroundingChars = autoCorrectSpace(text, surroundingChars, true, -1);
 
